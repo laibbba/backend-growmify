@@ -5,9 +5,6 @@ node_modules/
 .env
 .env.*
 
-# Firebase service account credentials
-src/config/firebase-service-account.json
-
 # Backend uploads
 uploads/
 

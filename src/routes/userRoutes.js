@@ -12,8 +12,6 @@ const {
   getCustomerLogoByEmail,
   sendCustomerPasswordReset,
   setCustomerPassword,
-  saveFirebaseToken,
-  removeFirebaseToken,
 } = require("../controllers/userController");
 
 const protect = require("../middleware/authMiddleware");
@@ -58,20 +56,6 @@ router.delete(
 
 // GET CUSTOMER LOGO BY EMAIL
 router.get("/customer-logo", getCustomerLogoByEmail);
-
-// SAVE FIREBASE DEVICE TOKEN
-router.post(
-  "/firebase-token",
-  protect,
-  saveFirebaseToken
-);
-
-// REMOVE FIREBASE DEVICE TOKEN
-router.delete(
-  "/firebase-token",
-  protect,
-  removeFirebaseToken
-);
 
 // GET MY PROFILE
 router.get(

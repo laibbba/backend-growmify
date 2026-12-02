@@ -61,12 +61,6 @@ const userSchema = new mongoose.Schema(
       default: "Customer",
     },
 
-    // Firebase Device Tokens
-    firebaseTokens: {
-      type: [String],
-      default: [],
-    },
-
     // Soft Delete
     isDeleted: {
       type: Boolean,

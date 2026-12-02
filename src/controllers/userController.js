@@ -628,75 +628,6 @@
     }
   };
 
-// SAVE FIREBASE DEVICE TOKEN
-const saveFirebaseToken = async (req, res) => {
-  try {
-    const { token } = req.body;
-
-    if (!token || typeof token !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "Valid Firebase token is required",
-      });
-    }
-
-    const user = await User.findOne({
-      _id: req.user._id,
-      isDeleted: { $ne: true },
-    });
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found",
-      });
-    }
-
-    await User.updateOne(
-      { _id: user._id },
-      { $addToSet: { firebaseTokens: token } }
-    );
-
-    return res.status(200).json({
-      success: true,
-      message: "Firebase token saved successfully",
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
-  }
-};
-
-// REMOVE FIREBASE DEVICE TOKEN
-const removeFirebaseToken = async (req, res) => {
-  try {
-    const { token } = req.body;
-
-    if (!token || typeof token !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "Valid Firebase token is required",
-      });
-    }
-
-    await User.updateOne(
-      { _id: req.user._id },
-      { $pull: { firebaseTokens: token } }
-    );
-
-    return res.status(200).json({
-      success: true,
-      message: "Firebase token removed successfully",
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
-  }
-};
 module.exports = {
   getAllCustomers,
   createCustomer,
@@ -708,6 +639,4 @@ module.exports = {
   getCustomerLogoByEmail,
   sendCustomerPasswordReset,
   setCustomerPassword,
-  saveFirebaseToken,
-  removeFirebaseToken,
 };
