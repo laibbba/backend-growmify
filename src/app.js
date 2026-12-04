@@ -1,7 +1,7 @@
 
 const express = require("express");
 const cors = require("cors");
-const path = require("path");
+const { uploadsRoot } = require("./config/uploadPaths");
 
 const app = express();
 
@@ -9,10 +9,7 @@ app.use(cors());
 app.use(express.json());
 
 // Serve uploaded payment proof files
-app.use(
-  "/uploads",
-  express.static(path.join(__dirname, "../uploads"))
-);
+app.use("/uploads", express.static(uploadsRoot));
 
 // Auth Routes
 app.use("/api/auth", require("./routes/authRoutes"));
@@ -35,11 +32,25 @@ app.use("/api/notifications", require("./routes/notificationRoutes"));
 // Activity Log Routes
 app.use("/api/activity-logs", require("./routes/activityLogRoutes"));
 
-// Test Route
-app.get("/", (req, res) => {
+// Health / status routes
+const healthCheck = (req, res) => {
   res.status(200).json({
     success: true,
-    message: "Invoice Management Backend is running!",
+    status: "ok",
+    message: "API is running",
+    timestamp: new Date().toISOString(),
+  });
+};
+
+app.get("/", healthCheck);
+app.get("/api", healthCheck);
+app.get("/api/health", healthCheck);
+
+// JSON 404 for unknown routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
   });
 });
 

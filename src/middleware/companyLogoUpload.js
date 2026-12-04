@@ -1,19 +1,14 @@
-
 const multer = require("multer");
 const path = require("path");
-const fs = require("fs");
-
-const uploadDirectory = path.resolve(
-  __dirname,
-  "../../uploads/company-logos"
-);
-
-// Create folder automatically if it doesn't exist
-fs.mkdirSync(uploadDirectory, { recursive: true });
+const { companyLogosDir, ensureDir } = require("../config/uploadPaths");
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, uploadDirectory);
+    try {
+      cb(null, ensureDir(companyLogosDir));
+    } catch (error) {
+      cb(error);
+    }
   },
 
   filename: (req, file, cb) => {

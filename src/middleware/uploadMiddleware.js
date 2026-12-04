@@ -1,14 +1,23 @@
-
 const multer = require("multer");
 const path = require("path");
+const { paymentProofsDir, ensureDir } = require("../config/uploadPaths");
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, "uploads/payment-proofs/");
+    try {
+      cb(null, ensureDir(paymentProofsDir));
+    } catch (error) {
+      cb(error);
+    }
   },
 
   filename: (req, file, cb) => {
-    const uniqueName = Date.now() + "-" + file.originalname.replace(/\s+/g, "-");
+    const extension = path.extname(file.originalname).toLowerCase();
+    const baseName = path
+      .basename(file.originalname, extension)
+      .replace(/\s+/g, "-");
+
+    const uniqueName = Date.now() + "-" + baseName + extension;
     cb(null, uniqueName);
   },
 });
@@ -32,8 +41,8 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-  fileSize: 50 * 1024 * 1024,
-},
+    fileSize: 50 * 1024 * 1024,
+  },
 });
 
 module.exports = upload;

@@ -5,26 +5,17 @@
   const { logActivity } = require("../services/activityLogService");
   const fs = require("fs");
   const path = require("path");
+  const { companyLogosDir } = require("../config/uploadPaths");
 
   // COMPANY LOGO FILE CLEANUP
   const deleteCompanyLogo = (logoPath) => {
     if (!logoPath) return;
 
     const filename = path.basename(logoPath);
-
-    const fullPath = path.resolve(
-      __dirname,
-      "../../uploads/company-logos",
-      filename
-    );
-
-    const allowedDirectory = path.resolve(
-      __dirname,
-      "../../uploads/company-logos"
-    );
+    const fullPath = path.join(companyLogosDir, filename);
 
     if (
-      fullPath.startsWith(allowedDirectory + path.sep) &&
+      fullPath.startsWith(companyLogosDir + path.sep) &&
       fs.existsSync(fullPath)
     ) {
       fs.unlinkSync(fullPath);
