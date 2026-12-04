@@ -21,6 +21,8 @@ dist/
 dist-ssr/
 *.local
 
+
+
 # Editor
 .vscode/
 .idea/
