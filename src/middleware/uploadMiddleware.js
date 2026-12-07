@@ -1,26 +1,9 @@
 const multer = require("multer");
-const path = require("path");
-const { paymentProofsDir, ensureDir } = require("../config/uploadPaths");
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    try {
-      cb(null, ensureDir(paymentProofsDir));
-    } catch (error) {
-      cb(error);
-    }
-  },
-
-  filename: (req, file, cb) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    const baseName = path
-      .basename(file.originalname, extension)
-      .replace(/\s+/g, "-");
-
-    const uniqueName = Date.now() + "-" + baseName + extension;
-    cb(null, uniqueName);
-  },
-});
+// Keep the uploaded file in memory and persist it to MongoDB GridFS in
+// the controller. Disk storage is not reliable on serverless deployments
+// (the filesystem is temporary and is wiped after a restart).
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
   const allowedTypes = [
@@ -37,12 +20,20 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
+// Vercel rejects request bodies larger than 4.5 MB before they reach this
+// function (FUNCTION_PAYLOAD_TOO_LARGE). Keep the server-side limit below
+// that so oversized uploads get a readable JSON error instead of a
+// platform-level 413. The frontend compresses images before uploading.
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
+
 const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 50 * 1024 * 1024,
+    fileSize: MAX_FILE_SIZE,
   },
 });
+
+upload.MAX_FILE_SIZE = MAX_FILE_SIZE;
 
 module.exports = upload;

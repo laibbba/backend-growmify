@@ -1,7 +1,17 @@
+const path = require("path");
+const fs = require("fs");
 
 const paymentProofService = require("../services/paymentProofService");
+const {
+  savePaymentProof,
+  streamPaymentProof,
+  deletePaymentProof,
+} = require("../services/fileStorageService");
+const { paymentProofsDir } = require("../config/uploadPaths");
 
 const submitPaymentProof = async (req, res) => {
+  let storedFileName = null;
+
   try {
     const paymentMethod = req.body.paymentMethod;
 
@@ -15,9 +25,15 @@ const submitPaymentProof = async (req, res) => {
       });
     }
 
+    // Persist the uploaded file in MongoDB GridFS so it remains
+    // available after restarts / in serverless deployments.
+    if (req.file) {
+      storedFileName = await savePaymentProof(req.file);
+    }
+
     const proofData = {
       ...req.body,
-      proofFile: req.file?.filename || null,
+      proofFile: storedFileName || null,
     };
 
     const proof = await paymentProofService.submitPaymentProof(
@@ -33,6 +49,18 @@ const submitPaymentProof = async (req, res) => {
       data: proof,
     });
   } catch (error) {
+    // Do not leave an orphaned file if the proof record was not saved.
+    if (storedFileName) {
+      try {
+        await deletePaymentProof(storedFileName);
+      } catch (cleanupError) {
+        console.error(
+          "Failed to remove orphaned payment proof file:",
+          cleanupError.message
+        );
+      }
+    }
+
     res.status(400).json({
       success: false,
       message: error.message,
@@ -95,9 +123,53 @@ const reviewPaymentProof = async (req, res) => {
   }
 };
 
+// Serve a payment proof file.
+// New files live in GridFS; legacy files uploaded before the switch are
+// still served from the uploads directory when available.
+const getPaymentProofFile = async (req, res) => {
+  try {
+    const rawFileName = req.params.filename || "";
+
+    if (rawFileName.includes("/") || rawFileName.includes("\\")) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid file name",
+      });
+    }
+
+    const fileName = path.basename(rawFileName);
+
+    const servedFromDb = await streamPaymentProof(fileName, res);
+
+    if (servedFromDb) return;
+
+    const legacyPath = path.join(paymentProofsDir, fileName);
+
+    if (fs.existsSync(legacyPath)) {
+      return res.sendFile(legacyPath);
+    }
+
+    return res.status(404).json({
+      success: false,
+      message: "Payment proof file not found",
+    });
+  } catch (error) {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 module.exports = {
   submitPaymentProof,
   getAllPaymentProofs,
   reviewPaymentProof,
   getMyPaymentProofs,
+  getPaymentProofFile,
 };

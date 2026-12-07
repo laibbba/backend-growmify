@@ -8,7 +8,14 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Serve uploaded payment proof files
+// Serve payment proof files. New files are stored in MongoDB GridFS;
+// the handler falls back to the uploads directory for legacy files.
+app.get(
+  "/uploads/payment-proofs/:filename",
+  require("./controllers/paymentProofController").getPaymentProofFile
+);
+
+// Serve uploaded company logo files
 app.use("/uploads", express.static(uploadsRoot));
 
 // Auth Routes
@@ -45,6 +52,33 @@ const healthCheck = (req, res) => {
 app.get("/", healthCheck);
 app.get("/api", healthCheck);
 app.get("/api/health", healthCheck);
+
+// Return readable JSON for upload errors (size/type) instead of HTML.
+app.use((err, req, res, next) => {
+  if (!err) return next();
+
+  if (err.name === "MulterError") {
+    return res.status(400).json({
+      success: false,
+      message:
+        err.code === "LIMIT_FILE_SIZE"
+          ? "File is too large. Please upload a file smaller than 4 MB."
+          : err.message,
+    });
+  }
+
+  if (
+    typeof err.message === "string" &&
+    err.message.startsWith("Only JPG")
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: err.message,
+    });
+  }
+
+  return next(err);
+});
 
 // JSON 404 for unknown routes
 app.use((req, res) => {

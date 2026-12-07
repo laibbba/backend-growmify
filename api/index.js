@@ -16,3 +16,6 @@ module.exports = async (req, res) => {
 
   return app(req, res);
 };
+
+// Allow enough time for a 4 MB upload to be written to MongoDB GridFS.
+module.exports.config = { maxDuration: 60 };

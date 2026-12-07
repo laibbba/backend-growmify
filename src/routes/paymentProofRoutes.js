@@ -6,6 +6,7 @@ const {
   getAllPaymentProofs,
   reviewPaymentProof,
   getMyPaymentProofs,
+  getPaymentProofFile,
 } = require("../controllers/paymentProofController");
 
 const protect = require("../middleware/authMiddleware");
@@ -13,6 +14,10 @@ const allowRoles = require("../middleware/roleMiddleware");
 const upload = require("../middleware/uploadMiddleware");
 
 const router = express.Router();
+
+// Public file access (opened in a new browser tab / embedded as an image).
+// Requires no auth header, same as the previous static /uploads route.
+router.get("/file/:filename", getPaymentProofFile);
 
 // Customer submits payment proof with actual file
 router.post(
