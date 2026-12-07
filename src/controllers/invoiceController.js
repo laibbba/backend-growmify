@@ -195,28 +195,97 @@ const logInvoicePrint = async (req, res) => {
 // UPDATE INVOICE + ACTIVITY LOG
 const updateInvoice = async (req, res) => {
   try {
+    // Needed to distinguish a real "send" from a normal update.
+    const previousInvoice = await invoiceService.getInvoiceById(
+      req.params.id
+    );
+
     const invoice = await invoiceService.updateInvoice(
       req.params.id,
       req.body
     );
 
-    await logActivity({
-      user: req.user._id,
-      userName: req.user.name,
-      userEmail: req.user.email,
-      role: req.user.role,
-      action: "INVOICE_UPDATED",
-      module: "Invoice",
-      description: `Updated invoice ${invoice.invoiceNumber}`,
-      targetId: invoice._id,
-      targetName: invoice.invoiceNumber,
-      status: "Success",
-      req,
-      metadata: {
+    const isNewlySent =
+      previousInvoice.deliveryStatus !== "Sent" &&
+      invoice.deliveryStatus === "Sent";
+
+    const isRedundantSend =
+      previousInvoice.deliveryStatus === "Sent" &&
+      req.body.deliveryStatus === "Sent";
+
+    const hasOtherChanges = Object.keys(req.body).some(
+      (field) => field !== "deliveryStatus"
+    );
+
+    if (isNewlySent) {
+      const customerId =
+        invoice.customer?._id || invoice.customer || null;
+      const customerName =
+        invoice.customer?.name || previousInvoice.customer?.name || "Customer";
+      const customerEmail =
+        invoice.customer?.email || previousInvoice.customer?.email || "";
+
+      const metadata = {
+        invoiceNumber: invoice.invoiceNumber,
+        customerId,
+        customerName,
         totalAmount: invoice.totalAmount,
-        deliveryStatus: invoice.deliveryStatus,
-      },
-    });
+        performedBy: req.user.name,
+        performedByRole: req.user.role,
+      };
+
+      // Admin activity log
+      await logActivity({
+        user: req.user._id,
+        userName: req.user.name,
+        userEmail: req.user.email,
+        role: req.user.role,
+        action: "INVOICE_SENT",
+        module: "Invoice",
+        description: `Sent invoice ${invoice.invoiceNumber} to ${customerName}`,
+        targetId: invoice._id,
+        targetName: invoice.invoiceNumber,
+        status: "Success",
+        req,
+        metadata,
+      });
+
+      // Customer activity log (Admin can monitor invoice events)
+      await logActivity({
+        user: customerId,
+        userName: customerName,
+        userEmail: customerEmail,
+        role: "Customer",
+        action: "INVOICE_SENT",
+        module: "Invoice",
+        description: `Invoice ${invoice.invoiceNumber} was sent by ${req.user.name}`,
+        targetId: invoice._id,
+        targetName: invoice.invoiceNumber,
+        status: "Success",
+        req,
+        metadata,
+      });
+    } else if (!(isRedundantSend && !hasOtherChanges)) {
+      // Do not create a duplicate "sent" entry when an already-sent
+      // invoice is sent again with no other changes.
+      await logActivity({
+        user: req.user._id,
+        userName: req.user.name,
+        userEmail: req.user.email,
+        role: req.user.role,
+        action: "INVOICE_UPDATED",
+        module: "Invoice",
+        description: `Updated invoice ${invoice.invoiceNumber}`,
+        targetId: invoice._id,
+        targetName: invoice.invoiceNumber,
+        status: "Success",
+        req,
+        metadata: {
+          totalAmount: invoice.totalAmount,
+          deliveryStatus: invoice.deliveryStatus,
+        },
+      });
+    }
 
     res.status(200).json({
       success: true,
