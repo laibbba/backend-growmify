@@ -26,6 +26,51 @@ const createInvoice = async (req, res) => {
       },
     });
 
+    if (invoice.deliveryStatus === "Sent") {
+      const customerId = invoice.customer?._id || invoice.customer || null;
+      const customerName = invoice.customer?.name || "Customer";
+      const customerEmail = invoice.customer?.email || "";
+
+      const sentMetadata = {
+        invoiceNumber: invoice.invoiceNumber,
+        customerId,
+        customerName,
+        totalAmount: invoice.totalAmount,
+        performedBy: req.user.name,
+        performedByRole: req.user.role,
+      };
+
+      await logActivity({
+        user: req.user._id,
+        userName: req.user.name,
+        userEmail: req.user.email,
+        role: req.user.role,
+        action: "INVOICE_SENT",
+        module: "Invoice",
+        description: `Sent invoice ${invoice.invoiceNumber} to ${customerName}`,
+        targetId: invoice._id,
+        targetName: invoice.invoiceNumber,
+        status: "Success",
+        req,
+        metadata: sentMetadata,
+      });
+
+      await logActivity({
+        user: customerId,
+        userName: customerName,
+        userEmail: customerEmail,
+        role: "Customer",
+        action: "INVOICE_SENT",
+        module: "Invoice",
+        description: `Invoice ${invoice.invoiceNumber} was sent by ${req.user.name}`,
+        targetId: invoice._id,
+        targetName: invoice.invoiceNumber,
+        status: "Success",
+        req,
+        metadata: sentMetadata,
+      });
+    }
+
     res.status(201).json({
       success: true,
       message: "Invoice created successfully",

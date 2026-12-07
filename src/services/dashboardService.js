@@ -31,7 +31,8 @@ const getDashboardSummary = async () => {
       .populate("invoice", "invoiceNumber billingMonth")
       .populate("customer", "name email")
       .sort({ paymentDate: -1 })
-      .limit(5),
+      .limit(5)
+      .lean(),
 
     // Pending payment proof requests
     PaymentProof.find({ status: "Pending" })
@@ -72,6 +73,33 @@ const getDashboardSummary = async () => {
     return sum + Math.max(invoice.totalAmount - paid, 0);
   }, 0);
 
+  const recentInvoiceIds = recentPayments
+    .map((p) => p.invoice?._id || p.invoice)
+    .filter(Boolean);
+
+  const relatedProofs = recentInvoiceIds.length
+    ? await PaymentProof.find({ invoice: { $in: recentInvoiceIds } })
+        .select("invoice customer status createdAt")
+        .sort({ createdAt: -1 })
+        .lean()
+    : [];
+
+  const recentPaymentsWithProofStatus = recentPayments.map((payment) => {
+    const invId = String(payment.invoice?._id || payment.invoice || "");
+    const custId = String(payment.customer?._id || payment.customer || "");
+
+    const matchingProof = relatedProofs.find(
+      (proof) =>
+        String(proof.invoice) === invId &&
+        (!custId || String(proof.customer) === custId)
+    );
+
+    return {
+      ...payment,
+      proofStatus: matchingProof ? matchingProof.status : "Not Submitted",
+    };
+  });
+
   return {
     totalInvoices: invoices.length,
 
@@ -92,7 +120,7 @@ const getDashboardSummary = async () => {
 
     recentInvoices: invoices.slice(0, 3),
 
-    recentPayments,
+    recentPayments: recentPaymentsWithProofStatus,
     pendingPaymentProofs,
     rejectedPaymentProofs,
     recentCustomers,

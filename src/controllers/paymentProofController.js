@@ -2,6 +2,8 @@ const path = require("path");
 const fs = require("fs");
 
 const paymentProofService = require("../services/paymentProofService");
+const { logActivity } = require("../services/activityLogService");
+const Invoice = require("../models/Invoice");
 const {
   savePaymentProof,
   streamPaymentProof,
@@ -40,6 +42,37 @@ const submitPaymentProof = async (req, res) => {
       proofData,
       req.user._id
     );
+
+    const invoiceId = proof.invoice?._id || proof.invoice || req.body.invoice;
+    let invoiceNumber = proof.invoice?.invoiceNumber || "";
+    if (!invoiceNumber && invoiceId) {
+      const inv = await Invoice.findById(invoiceId)
+        .select("invoiceNumber")
+        .lean();
+      invoiceNumber = inv?.invoiceNumber || "";
+    }
+
+    await logActivity({
+      user: req.user._id,
+      userName: req.user.name,
+      userEmail: req.user.email,
+      role: "Customer",
+      action: "PAYMENT_SUBMITTED",
+      module: "Payment",
+      description: `Submitted payment of ${proof.amount} via ${proof.paymentMethod}${
+        invoiceNumber ? ` for invoice ${invoiceNumber}` : ""
+      }`,
+      targetId: proof._id,
+      targetName: invoiceNumber || String(proof._id),
+      status: "Success",
+      req,
+      metadata: {
+        invoiceId,
+        invoiceNumber,
+        amount: proof.amount,
+        paymentMethod: proof.paymentMethod,
+      },
+    });
 
     res.status(201).json({
       success: true,
