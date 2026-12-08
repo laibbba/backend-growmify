@@ -73,7 +73,7 @@
         email: normalizedEmail,
       });
 
-      if (existingUser) {
+      if (existingUser && !existingUser.isDeleted) {
         if (req.file) {
           deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
         }
@@ -81,6 +81,61 @@
         return res.status(400).json({
           success: false,
           message: "Email is already registered",
+        });
+      }
+
+      if (existingUser && existingUser.isDeleted) {
+        if (existingUser.role !== "Customer") {
+          if (req.file) {
+            deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
+          }
+
+          return res.status(400).json({
+            success: false,
+            message: "Email is already registered",
+          });
+        }
+
+        const oldLogo = existingUser.companyLogo;
+
+        existingUser.name = name;
+        existingUser.password = await bcrypt.hash(password, 10);
+        existingUser.address = address || "";
+        existingUser.city = city || "";
+        existingUser.phone = phone || "";
+        existingUser.isDeleted = false;
+        existingUser.deletedAt = null;
+        existingUser.resetPasswordToken = undefined;
+        existingUser.resetPasswordExpires = undefined;
+
+        if (req.file) {
+          existingUser.companyLogo = `/uploads/company-logos/${req.file.filename}`;
+        }
+
+        await existingUser.save();
+
+        if (req.file && oldLogo && oldLogo !== existingUser.companyLogo) {
+          deleteCompanyLogo(oldLogo);
+        }
+
+        await logActivity({
+          user: req.user,
+          action: "CUSTOMER_RESTORED",
+          module: "Customer",
+          description: `Restored customer ${existingUser.name}`,
+          targetId: existingUser._id,
+          targetName: existingUser.name,
+          status: "Success",
+          req,
+        });
+
+        const restoredCustomer = existingUser.toObject();
+        delete restoredCustomer.password;
+
+        return res.status(200).json({
+          success: true,
+          message: "Customer restored successfully",
+          data: restoredCustomer,
         });
       }
 
