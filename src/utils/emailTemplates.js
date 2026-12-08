@@ -140,8 +140,6 @@ const buildInvoiceEmail = ({
     `View your invoice: ${invoiceLink}`,
     "",
     "If you have any questions, just reply to this email.",
-    "",
-    "Growmify Invoice System",
   ];
 
   const text = textLines.join("\n");
@@ -224,15 +222,14 @@ const buildInvoiceEmail = ({
                   )}" style="display:inline-block;background:#526D58;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:9px;">View Invoice</a>
 
                   <p style="margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#8a978e;">
-                    Sign in to your Growmify account to view and download your invoice.
+                    Sign in to your account to view and download your invoice.
                   </p>
                 </td>
               </tr>
 
               <tr>
                 <td style="background:#ffffff;padding:20px 30px 24px;border-top:1px solid #edf2ec;border-left:1px solid #dde5dc;border-right:1px solid #dde5dc;border-radius:0 0 14px 14px;text-align:center;font-size:12px;line-height:1.7;color:#8a978e;">
-                  Questions? Just reply to this email.<br />
-                  <strong style="color:#526D58;">Growmify Invoice System</strong>
+                  Questions? Just reply to this email.
                 </td>
               </tr>
             </table>
