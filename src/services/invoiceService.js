@@ -7,6 +7,13 @@ const {
 } = require("../utils/notificationService");
 
 const {
+  buildInvoiceEmail,
+  formatDate,
+  formatBillingMonth,
+  formatAmount,
+} = require("../utils/emailTemplates");
+
+const {
   notifyCustomer,
 } = require("./inAppNotificationService");
 
@@ -181,41 +188,18 @@ const updateInvoice = async (id, updateData) => {
     );
 
     if (isNewlySent || hasDetailsChanged) {
-      const subject = isNewlySent
-        ? `New Invoice ${invoice.invoiceNumber} - Growmify`
-        : `Invoice ${invoice.invoiceNumber} Updated - Growmify`;
-
-      const message = `
-Hello ${invoice.customer?.name || "Customer"},
-
-${
-  isNewlySent
-    ? "A new invoice has been sent to you."
-    : "Your invoice has been updated."
-}
-
-Invoice Details:
-
-Invoice Number: ${invoice.invoiceNumber}
-Billing Month: ${invoice.billingMonth}
-Invoice Date: ${invoice.invoiceDate}
-Due Date: ${invoice.dueDate}
-Rent Amount: PKR ${invoice.rentAmount}
-Total Amount: PKR ${invoice.totalAmount}
-Current Status: ${invoice.status}
-
-Please log in to your Growmify account to view your invoice.
-
-Regards,
-Growmify Invoice System
-      `;
+      const { subject, text, html } = buildInvoiceEmail({
+        invoice,
+        isNewlySent,
+      });
 
       // EMAIL NOTIFICATION
       try {
         await sendCustomerNotification(
           invoice.customer._id,
           subject,
-          message
+          text,
+          html
         );
       } catch (error) {
         console.error(
@@ -232,12 +216,14 @@ Growmify Invoice System
             : "Invoice Updated",
 
           message: isNewlySent
-            ? `Invoice ${invoice.invoiceNumber} for ${invoice.billingMonth} has been sent. Total amount: PKR ${Number(
+            ? `Invoice ${invoice.invoiceNumber} for ${formatBillingMonth(
+                invoice.billingMonth
+              )} has been sent. Total amount: ${formatAmount(
                 invoice.totalAmount
-              ).toLocaleString()}. Due date: ${invoice.dueDate}.`
-            : `Invoice ${invoice.invoiceNumber} has been updated. Total amount: PKR ${Number(
+              )}. Due date: ${formatDate(invoice.dueDate)}.`
+            : `Invoice ${invoice.invoiceNumber} has been updated. Total amount: ${formatAmount(
                 invoice.totalAmount
-              ).toLocaleString()}. Due date: ${invoice.dueDate}.`,
+              )}. Due date: ${formatDate(invoice.dueDate)}.`,
 
           type: "Invoice",
           relatedInvoice: invoice._id,

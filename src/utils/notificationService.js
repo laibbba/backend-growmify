@@ -1,3 +1,4 @@
+
 const sendEmail = require("./emailService");
 const User = require("../models/User");
 
@@ -7,7 +8,12 @@ const getAdminEmail = async () => {
   return admin?.email || process.env.EMAIL_USER;
 };
 
-const sendCustomerNotification = async (customerId, subject, message) => {
+const sendCustomerNotification = async (
+  customerId,
+  subject,
+  message,
+  html
+) => {
   try {
     const customer = await User.findById(customerId);
 
@@ -20,6 +26,7 @@ const sendCustomerNotification = async (customerId, subject, message) => {
       to: customer.email,
       subject,
       message,
+      html,
     });
   } catch (error) {
     console.error("Customer notification error:", error.message);
@@ -27,7 +34,11 @@ const sendCustomerNotification = async (customerId, subject, message) => {
   }
 };
 
-const sendAdminNotification = async (subject, message) => {
+const sendAdminNotification = async (
+  subject,
+  message,
+  html
+) => {
   try {
     const adminEmail = await getAdminEmail();
 
@@ -40,6 +51,7 @@ const sendAdminNotification = async (subject, message) => {
       to: adminEmail,
       subject,
       message,
+      html,
     });
   } catch (error) {
     console.error("Admin notification error:", error.message);

@@ -9,14 +9,30 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const sendEmail = async ({ to, subject, message }) => {
+const sendEmail = async ({
+  to,
+  subject,
+  message,
+  html,
+  replyTo,
+}) => {
   try {
-    const info = await transporter.sendMail({
+    const mailOptions = {
       from: `"${process.env.EMAIL_FROM}" <${process.env.EMAIL_USER}>`,
       to,
       subject,
       text: message,
-    });
+    };
+
+    if (html) {
+      mailOptions.html = html;
+    }
+
+    if (replyTo) {
+      mailOptions.replyTo = replyTo;
+    }
+
+    const info = await transporter.sendMail(mailOptions);
 
     console.log("EMAIL ACCEPTED:", info.messageId);
     console.log(`Email sent successfully to: ${to}`);
