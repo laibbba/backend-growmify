@@ -49,7 +49,7 @@ const getDashboardSummary = async () => {
       .limit(5),
 
     // Recently registered customers
-    User.find({ role: "Customer" })
+    User.find({ role: "Customer", isDeleted: { $ne: true } })
       .select("name email phone city createdAt")
       .sort({ createdAt: -1 })
       .limit(5),
