@@ -74,6 +74,7 @@ const createInvoice = async (req, res) => {
     res.status(201).json({
       success: true,
       message: "Invoice created successfully",
+      emailSent: invoice.$locals?.emailSent,
       data: invoice,
     });
   } catch (error) {
@@ -335,6 +336,7 @@ const updateInvoice = async (req, res) => {
     res.status(200).json({
       success: true,
       message: "Invoice updated successfully",
+      emailSent: invoice.$locals?.emailSent,
       data: invoice,
     });
   } catch (error) {
