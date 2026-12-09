@@ -242,9 +242,18 @@ const getMyPayments = async (customerId) => {
   );
 };
 
+// ADMIN: GET ALL PAYMENTS
+const getAllPayments = async () => {
+  return Payment.find({})
+    .select("invoice amountReceived paymentDate paymentMethod reference")
+    .sort({ paymentDate: -1 })
+    .lean();
+};
+
 module.exports = {
   recordPayment,
   getInvoicePayments,
   getMyInvoicePayments,
   getMyPayments,
+  getAllPayments,
 };

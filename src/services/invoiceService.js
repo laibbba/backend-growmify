@@ -179,7 +179,8 @@ const createInvoice = async (invoiceData) => {
 const getAllInvoices = async () => {
   return await Invoice.find()
     .populate("customer", CUSTOMER_FIELDS)
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 };
 
 // ==========================================
@@ -191,7 +192,8 @@ const getMyInvoices = async (customerId) => {
     deliveryStatus: "Sent",
   })
     .populate("customer", CUSTOMER_FIELDS)
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 };
 
 // ==========================================

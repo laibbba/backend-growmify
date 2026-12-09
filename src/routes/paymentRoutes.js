@@ -5,6 +5,7 @@ const {
   getInvoicePayments,
   getMyInvoicePayments,
   getMyPayments,
+  getAllPayments,
 } = require("../controllers/paymentController");
 
 const protect = require("../middleware/authMiddleware");
@@ -13,6 +14,8 @@ const allowRoles = require("../middleware/roleMiddleware");
 const router = express.Router();
 
 router.post("/", protect, allowRoles("Admin"), recordPayment);
+
+router.get("/", protect, allowRoles("Admin"), getAllPayments);
 
 router.get(
   "/invoice/:invoiceId",

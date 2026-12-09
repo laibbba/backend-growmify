@@ -76,9 +76,25 @@
       });
     }
   };
+  const getAllPayments = async (req, res) => {
+    try {
+      const payments = await paymentService.getAllPayments();
+      res.status(200).json({
+        success: true,
+        data: payments,
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        message: error.message,
+      });
+    }
+  };
+
   module.exports = {
     recordPayment,
     getInvoicePayments,
     getMyInvoicePayments,
     getMyPayments,
+    getAllPayments,
   };

@@ -200,7 +200,8 @@ const getAllPaymentProofs = async () => {
   return await PaymentProof.find()
     .populate("invoice")
     .populate("customer", "name email")
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 };
 
 // ==========================================
@@ -396,7 +397,8 @@ const getMyPaymentProofs = async (customerId) => {
     customer: customerId,
   })
     .populate("invoice", "invoiceNumber")
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 };
 
 module.exports = {
