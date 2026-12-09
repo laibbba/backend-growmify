@@ -15,6 +15,13 @@ app.get(
   require("./controllers/paymentProofController").getPaymentProofFile
 );
 
+// Serve company logos. New uploads live in MongoDB GridFS so they survive
+// serverless restarts; older files are still served from the uploads folder.
+app.get(
+  "/uploads/company-logos/:filename",
+  require("./controllers/userController").getCompanyLogoFile
+);
+
 // Serve uploaded company logo files
 app.use("/uploads", express.static(uploadsRoot));
 

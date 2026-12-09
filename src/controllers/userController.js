@@ -3,11 +3,23 @@
   const bcrypt = require("bcryptjs");
   const authService = require("../services/authService");
   const { logActivity } = require("../services/activityLogService");
+  const {
+    saveCompanyLogo,
+    streamCompanyLogo,
+    deleteCompanyLogo: deleteStoredCompanyLogo,
+  } = require("../services/fileStorageService");
   const fs = require("fs");
   const path = require("path");
   const { companyLogosDir } = require("../config/uploadPaths");
 
-  // COMPANY LOGO FILE CLEANUP
+  // STORE COMPANY LOGO IN MONGODB GRIDFS
+  const storeCompanyLogo = async (file) => {
+    const storedName = await saveCompanyLogo(file);
+
+    return storedName ? `/uploads/company-logos/${storedName}` : "";
+  };
+
+  // COMPANY LOGO FILE CLEANUP (GRIDFS + LEGACY DISK)
   const deleteCompanyLogo = (logoPath) => {
     if (!logoPath) return;
 
@@ -18,8 +30,22 @@
       fullPath.startsWith(companyLogosDir + path.sep) &&
       fs.existsSync(fullPath)
     ) {
-      fs.unlinkSync(fullPath);
+      try {
+        fs.unlinkSync(fullPath);
+      } catch (error) {
+        console.error(
+          "Company logo disk cleanup failed:",
+          error.message
+        );
+      }
     }
+
+    deleteStoredCompanyLogo(filename).catch((error) => {
+      console.error(
+        "Company logo storage cleanup failed:",
+        error.message
+      );
+    });
   };
 
   // GET ALL CUSTOMERS
@@ -46,6 +72,8 @@
 
   // CREATE CUSTOMER
   const createCustomer = async (req, res) => {
+    let uploadedLogoPath = "";
+
     try {
       const {
         name,
@@ -57,10 +85,6 @@
       } = req.body;
 
       if (!name || !email || !password) {
-        if (req.file) {
-          deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
-        }
-
         return res.status(400).json({
           success: false,
           message: "Name, email and password are required",
@@ -74,10 +98,6 @@
       });
 
       if (existingUser && !existingUser.isDeleted) {
-        if (req.file) {
-          deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
-        }
-
         return res.status(400).json({
           success: false,
           message: "Email is already registered",
@@ -86,10 +106,6 @@
 
       if (existingUser && existingUser.isDeleted) {
         if (existingUser.role !== "Customer") {
-          if (req.file) {
-            deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
-          }
-
           return res.status(400).json({
             success: false,
             message: "Email is already registered",
@@ -97,6 +113,10 @@
         }
 
         const oldLogo = existingUser.companyLogo;
+
+        if (req.file) {
+          uploadedLogoPath = await storeCompanyLogo(req.file);
+        }
 
         existingUser.name = name;
         existingUser.password = await bcrypt.hash(password, 10);
@@ -108,13 +128,17 @@
         existingUser.resetPasswordToken = undefined;
         existingUser.resetPasswordExpires = undefined;
 
-        if (req.file) {
-          existingUser.companyLogo = `/uploads/company-logos/${req.file.filename}`;
+        if (uploadedLogoPath) {
+          existingUser.companyLogo = uploadedLogoPath;
         }
 
         await existingUser.save();
 
-        if (req.file && oldLogo && oldLogo !== existingUser.companyLogo) {
+        if (
+          uploadedLogoPath &&
+          oldLogo &&
+          oldLogo !== uploadedLogoPath
+        ) {
           deleteCompanyLogo(oldLogo);
         }
 
@@ -141,6 +165,10 @@
 
       const hashedPassword = await bcrypt.hash(password, 10);
 
+      if (req.file) {
+        uploadedLogoPath = await storeCompanyLogo(req.file);
+      }
+
       const customer = await User.create({
         name,
         email: normalizedEmail,
@@ -148,9 +176,7 @@
         address,
         city,
         phone,
-        companyLogo: req.file
-          ? `/uploads/company-logos/${req.file.filename}`
-          : "",
+        companyLogo: uploadedLogoPath,
         role: "Customer",
       });
 
@@ -174,8 +200,8 @@
         data: customerResponse,
       });
     } catch (error) {
-      if (req.file) {
-        deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
+      if (uploadedLogoPath) {
+        deleteCompanyLogo(uploadedLogoPath);
       }
 
       res.status(500).json({
@@ -188,6 +214,8 @@
   // UPDATE CUSTOMER (ADMIN)
   // CUSTOMER EMAIL CANNOT BE CHANGED AFTER ACCOUNT CREATION
   const updateCustomer = async (req, res) => {
+    let uploadedLogoPath = "";
+
     try {
       const {
         name,
@@ -197,10 +225,6 @@
       } = req.body;
 
       if (!name || !name.trim()) {
-        if (req.file) {
-          deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
-        }
-
         return res.status(400).json({
           success: false,
           message: "Customer name is required",
@@ -214,10 +238,6 @@
       });
 
       if (!customer) {
-        if (req.file) {
-          deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
-        }
-
         return res.status(404).json({
           success: false,
           message: "Customer not found",
@@ -234,12 +254,17 @@
       customer.phone = phone || "";
 
       if (req.file) {
-        customer.companyLogo = `/uploads/company-logos/${req.file.filename}`;
+        uploadedLogoPath = await storeCompanyLogo(req.file);
+        customer.companyLogo = uploadedLogoPath;
       }
 
       await customer.save();
 
-      if (req.file && oldLogo && oldLogo !== customer.companyLogo) {
+      if (
+        uploadedLogoPath &&
+        oldLogo &&
+        oldLogo !== uploadedLogoPath
+      ) {
         deleteCompanyLogo(oldLogo);
       }
 
@@ -263,8 +288,8 @@
         data: customerResponse,
       });
     } catch (error) {
-      if (req.file) {
-        deleteCompanyLogo(`/uploads/company-logos/${req.file.filename}`);
+      if (uploadedLogoPath) {
+        deleteCompanyLogo(uploadedLogoPath);
       }
 
       res.status(500).json({
@@ -674,6 +699,47 @@
     }
   };
 
+  // SERVE COMPANY LOGO FILE (GRIDFS + LEGACY DISK FALLBACK)
+  const getCompanyLogoFile = async (req, res) => {
+    try {
+      const rawFileName = req.params.filename || "";
+
+      if (rawFileName.includes("/") || rawFileName.includes("\\")) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid file name",
+        });
+      }
+
+      const fileName = path.basename(rawFileName);
+
+      const servedFromDb = await streamCompanyLogo(fileName, res);
+
+      if (servedFromDb) return;
+
+      const legacyPath = path.join(companyLogosDir, fileName);
+
+      if (fs.existsSync(legacyPath)) {
+        return res.sendFile(legacyPath);
+      }
+
+      return res.status(404).json({
+        success: false,
+        message: "Company logo not found",
+      });
+    } catch (error) {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+
+      return res.status(500).json({
+        success: false,
+        message: error.message,
+      });
+    }
+  };
+
 module.exports = {
   getAllCustomers,
   createCustomer,
@@ -683,6 +749,7 @@ module.exports = {
   updateMyProfile,
   changePassword,
   getCustomerLogoByEmail,
+  getCompanyLogoFile,
   sendCustomerPasswordReset,
   setCustomerPassword,
 };

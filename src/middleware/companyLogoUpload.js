@@ -1,29 +1,9 @@
 const multer = require("multer");
-const path = require("path");
-const { companyLogosDir, ensureDir } = require("../config/uploadPaths");
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    try {
-      cb(null, ensureDir(companyLogosDir));
-    } catch (error) {
-      cb(error);
-    }
-  },
-
-  filename: (req, file, cb) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-
-    const uniqueName =
-      "company-" +
-      Date.now() +
-      "-" +
-      Math.round(Math.random() * 1e9) +
-      extension;
-
-    cb(null, uniqueName);
-  },
-});
+// Keep the uploaded logo in memory and persist it to MongoDB GridFS in
+// the controller. Disk storage is not reliable on serverless deployments
+// (Vercel/Lambda use an ephemeral filesystem that is wiped on restart).
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
   const allowedTypes = [
@@ -39,12 +19,18 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
+// Vercel rejects request bodies larger than 4.5 MB before they reach the
+// function, so keep the server-side limit below that for a readable error.
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
+
 const uploadCompanyLogo = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB
+    fileSize: MAX_FILE_SIZE,
   },
 });
+
+uploadCompanyLogo.MAX_FILE_SIZE = MAX_FILE_SIZE;
 
 module.exports = uploadCompanyLogo;

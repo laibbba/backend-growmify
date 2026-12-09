@@ -7,14 +7,15 @@ const connectDB = require("../config/db");
 // restarts and serverless deployments (Vercel/Lambda use an ephemeral
 // filesystem, so files written to disk there are lost).
 const BUCKET_NAME = "paymentProofs";
+const COMPANY_LOGO_BUCKET = "companyLogos";
 
-const getBucket = () => {
+const getBucket = (bucketName = BUCKET_NAME) => {
   if (!mongoose.connection.db) {
     throw new Error("Database connection is not ready");
   }
 
   return new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
-    bucketName: BUCKET_NAME,
+    bucketName,
   });
 };
 
@@ -31,9 +32,13 @@ const buildFileName = (originalName = "proof") => {
   return `${unique}-${baseName}${extension}`;
 };
 
-const uploadBuffer = async ({ file, originalName }) => {
+const uploadBuffer = async ({
+  file,
+  originalName,
+  bucketName = BUCKET_NAME,
+}) => {
   const fileName = buildFileName(originalName || file.originalname);
-  const bucket = getBucket();
+  const bucket = getBucket(bucketName);
 
   return new Promise((resolve, reject) => {
     const uploadStream = bucket.openUploadStream(fileName, {
@@ -63,12 +68,24 @@ const savePaymentProof = async (file) => {
   return uploadBuffer({ file });
 };
 
-const findPaymentProof = async (fileName) => {
+const saveCompanyLogo = async (file) => {
+  if (!file || !file.buffer) {
+    return null;
+  }
+
   if (mongoose.connection.readyState !== 1) {
     await connectDB();
   }
 
-  const bucket = getBucket();
+  return uploadBuffer({ file, bucketName: COMPANY_LOGO_BUCKET });
+};
+
+const findStoredFile = async (fileName, bucketName) => {
+  if (mongoose.connection.readyState !== 1) {
+    await connectDB();
+  }
+
+  const bucket = getBucket(bucketName);
   const files = await bucket
     .find({ filename: path.basename(fileName) })
     .sort({ uploadDate: -1 })
@@ -78,14 +95,14 @@ const findPaymentProof = async (fileName) => {
   return files[0] || null;
 };
 
-const streamPaymentProof = async (fileName, res) => {
-  const file = await findPaymentProof(fileName);
+const streamStoredFile = async (fileName, res, bucketName) => {
+  const file = await findStoredFile(fileName, bucketName);
 
   if (!file) {
     return false;
   }
 
-  const bucket = getBucket();
+  const bucket = getBucket(bucketName);
 
   res.set({
     "Content-Type":
@@ -96,7 +113,7 @@ const streamPaymentProof = async (fileName, res) => {
     "Content-Disposition": `inline; filename="${encodeURIComponent(
       file.filename
     )}"`,
-    "Cache-Control": "private, max-age=3600",
+    "Cache-Control": "public, max-age=3600",
   });
 
   await new Promise((resolve, reject) => {
@@ -111,20 +128,43 @@ const streamPaymentProof = async (fileName, res) => {
   return true;
 };
 
-const deletePaymentProof = async (fileName) => {
-  const file = await findPaymentProof(fileName);
+const deleteStoredFile = async (fileName, bucketName) => {
+  const file = await findStoredFile(fileName, bucketName);
 
   if (!file) return false;
 
-  await getBucket().delete(file._id);
+  await getBucket(bucketName).delete(file._id);
 
   return true;
 };
 
+const findPaymentProof = async (fileName) =>
+  findStoredFile(fileName, BUCKET_NAME);
+
+const streamPaymentProof = async (fileName, res) =>
+  streamStoredFile(fileName, res, BUCKET_NAME);
+
+const deletePaymentProof = async (fileName) =>
+  deleteStoredFile(fileName, BUCKET_NAME);
+
+const findCompanyLogo = async (fileName) =>
+  findStoredFile(fileName, COMPANY_LOGO_BUCKET);
+
+const streamCompanyLogo = async (fileName, res) =>
+  streamStoredFile(fileName, res, COMPANY_LOGO_BUCKET);
+
+const deleteCompanyLogo = async (fileName) =>
+  deleteStoredFile(fileName, COMPANY_LOGO_BUCKET);
+
 module.exports = {
   BUCKET_NAME,
+  COMPANY_LOGO_BUCKET,
   savePaymentProof,
   findPaymentProof,
   streamPaymentProof,
   deletePaymentProof,
+  saveCompanyLogo,
+  findCompanyLogo,
+  streamCompanyLogo,
+  deleteCompanyLogo,
 };
