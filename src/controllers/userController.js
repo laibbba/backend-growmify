@@ -16,7 +16,9 @@
   const storeCompanyLogo = async (file) => {
     const storedName = await saveCompanyLogo(file);
 
-    return storedName ? `/uploads/company-logos/${storedName}` : "";
+    return storedName
+      ? `/api/users/company-logo/${storedName}`
+      : "";
   };
 
   // COMPANY LOGO FILE CLEANUP (GRIDFS + LEGACY DISK)

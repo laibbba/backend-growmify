@@ -10,6 +10,7 @@ const {
   updateMyProfile,
   changePassword,
   getCustomerLogoByEmail,
+  getCompanyLogoFile,
   sendCustomerPasswordReset,
   setCustomerPassword,
 } = require("../controllers/userController");
@@ -56,6 +57,10 @@ router.delete(
 
 // GET CUSTOMER LOGO BY EMAIL
 router.get("/customer-logo", getCustomerLogoByEmail);
+
+// SERVE COMPANY LOGO FILE (PUBLIC - shown on the sign-in screen too).
+// New uploads live in MongoDB GridFS; legacy files fall back to disk.
+router.get("/company-logo/:filename", getCompanyLogoFile);
 
 // GET MY PROFILE
 router.get(
