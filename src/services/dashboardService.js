@@ -62,16 +62,18 @@ const getDashboardSummary = async () => {
     ])
   );
 
-  const totalReceived = paymentTotals.reduce(
-    (sum, payment) => sum + payment.total,
-    0
+  // Calculate from the same invoice set so totals stay consistent
+  // (ignores orphaned payments and clamps overpayments to billed amount).
+  const { totalReceived, outstandingAmount } = invoices.reduce(
+    (acc, invoice) => {
+      const billed = Number(invoice.totalAmount || 0);
+      const paid = Number(paymentMap.get(invoice._id.toString()) || 0);
+      acc.totalReceived += Math.min(paid, billed);
+      acc.outstandingAmount += Math.max(billed - paid, 0);
+      return acc;
+    },
+    { totalReceived: 0, outstandingAmount: 0 }
   );
-
-  const outstandingAmount = invoices.reduce((sum, invoice) => {
-    const paid = paymentMap.get(invoice._id.toString()) || 0;
-
-    return sum + Math.max(invoice.totalAmount - paid, 0);
-  }, 0);
 
   const recentInvoiceIds = recentPayments
     .map((p) => p.invoice?._id || p.invoice)

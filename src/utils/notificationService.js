@@ -1,11 +1,11 @@
-
-const sendEmail = require("./emailService");
+﻿const sendEmail = require("./emailService");
 const User = require("../models/User");
 
 const getAdminEmail = async () => {
-  const admin = await User.findOne({ role: "Admin" });
+  const admin = await User.findOne({ role: "Admin" }).select("email name");
 
-  return admin?.email || process.env.EMAIL_USER;
+  const email = (admin?.email || process.env.EMAIL_USER || "").trim();
+  return email || null;
 };
 
 const sendCustomerNotification = async (
@@ -15,10 +15,13 @@ const sendCustomerNotification = async (
   html
 ) => {
   try {
-    const customer = await User.findById(customerId);
+    const customer = await User.findById(customerId).select("email name");
 
     if (!customer?.email) {
-      console.log("Customer email not found");
+      console.log("Customer email not found for notification:", {
+        customerId: String(customerId),
+        subject,
+      });
       return false;
     }
 
@@ -29,7 +32,11 @@ const sendCustomerNotification = async (
       html,
     });
   } catch (error) {
-    console.error("Customer notification error:", error.message);
+    console.error("Customer notification error:", {
+      customerId: String(customerId),
+      subject,
+      message: error.message,
+    });
     return false;
   }
 };
@@ -43,7 +50,7 @@ const sendAdminNotification = async (
     const adminEmail = await getAdminEmail();
 
     if (!adminEmail) {
-      console.log("Admin email not found");
+      console.log("Admin email not found for notification:", { subject });
       return false;
     }
 
@@ -54,7 +61,10 @@ const sendAdminNotification = async (
       html,
     });
   } catch (error) {
-    console.error("Admin notification error:", error.message);
+    console.error("Admin notification error:", {
+      subject,
+      message: error.message,
+    });
     return false;
   }
 };

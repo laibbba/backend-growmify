@@ -1,9 +1,4 @@
-
-// ==========================================
-// SHARED EMAIL HELPERS
-// ==========================================
-
-const escapeHtml = (value) =>
+﻿const escapeHtml = (value) =>
   String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -13,13 +8,8 @@ const escapeHtml = (value) =>
 
 const formatDate = (value) => {
   if (!value) return "N/A";
-
   const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
-  }
-
+  if (Number.isNaN(date.getTime())) return String(value);
   return date.toLocaleDateString("en-GB", {
     day: "2-digit",
     month: "short",
@@ -30,17 +20,9 @@ const formatDate = (value) => {
 
 const formatBillingMonth = (value) => {
   if (!value) return "N/A";
-
   const match = /^(\d{4})-(\d{2})$/.exec(String(value).trim());
-
-  if (!match) {
-    return String(value);
-  }
-
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)
-  );
-
+  if (!match) return String(value);
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
   return date.toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
@@ -48,203 +30,155 @@ const formatBillingMonth = (value) => {
   });
 };
 
-const formatAmount = (value) =>
-  `PKR ${Number(value || 0).toLocaleString("en-PK")}`;
+const formatAmount = (value) => `PKR ${Number(value || 0).toLocaleString("en-PK")}`;
 
-const getStatusStyle = (status) => {
-  switch (status) {
-    case "Paid":
-      return { background: "#e3f3e6", color: "#2f6b3d" };
+// Simple, consistent email style (used for all notifications).
+const buildSimpleEmail = ({
+  title,
+  greeting = "Hello",
+  introLines = [],
+  fields = [],
+  outroLines = [],
+  actionLabel,
+  actionUrl,
+  footer = "Growmify Invoice System",
+}) => {
+  const safeIntro = introLines.filter(Boolean).map((l) => String(l));
+  const safeOutro = outroLines.filter(Boolean).map((l) => String(l));
+  const safeFields = fields
+    .filter((f) => f && f.label)
+    .map((f) => ({ label: String(f.label), value: String(f.value ?? "N/A") }));
 
-    case "Partially Paid":
-      return { background: "#e6f0fb", color: "#2b5f9e" };
+  const textLines = [
+    `${greeting},`,
+    "",
+    ...safeIntro,
+    ...(safeIntro.length ? [""] : []),
+    ...safeFields.map((f) => `${f.label}: ${f.value}`),
+    ...(safeFields.length ? [""] : []),
+    ...safeOutro,
+    ...(actionLabel && actionUrl ? [`${actionLabel}: ${actionUrl}`, ""] : []),
+    "Regards,",
+    footer,
+  ];
 
-    case "Pending":
-    default:
-      return { background: "#fff4d6", color: "#8a6100" };
-  }
+  const text = textLines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+
+  const fieldsHtml = safeFields
+    .map(
+      (f) => `
+        <tr>
+          <td style="padding:6px 0;color:#555555;font-size:14px;vertical-align:top;width:170px;">${escapeHtml(
+            f.label
+          )}</td>
+          <td style="padding:6px 0;color:#111111;font-size:14px;vertical-align:top;"><strong>${escapeHtml(
+            f.value
+          )}</strong></td>
+        </tr>`
+    )
+    .join("");
+
+  const introHtml = safeIntro
+    .map(
+      (line) =>
+        `<p style="margin:0 0 10px 0;color:#222222;font-size:14px;line-height:1.6;">${escapeHtml(
+          line
+        )}</p>`
+    )
+    .join("");
+
+  const outroHtml = safeOutro
+    .map(
+      (line) =>
+        `<p style="margin:0 0 10px 0;color:#222222;font-size:14px;line-height:1.6;">${escapeHtml(
+          line
+        )}</p>`
+    )
+    .join("");
+
+  const actionHtml =
+    actionLabel && actionUrl
+      ? `<p style="margin:16px 0 0 0;font-size:14px;line-height:1.6;">
+          <a href="${escapeHtml(actionUrl)}" style="color:#1a73e8;text-decoration:underline;">${escapeHtml(
+          actionLabel
+        )}</a>
+        </p>`
+      : "";
+
+  const html = `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:0;background:#f6f7f9;font-family:Arial,Helvetica,sans-serif;color:#111111;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f7f9;padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e6e8eb;border-radius:8px;">
+            <tr>
+              <td style="padding:24px 24px 8px 24px;">
+                ${title ? `<h2 style="margin:0 0 16px 0;font-size:18px;line-height:1.4;color:#111111;">${escapeHtml(title)}</h2>` : ""}
+                <p style="margin:0 0 12px 0;color:#222222;font-size:14px;line-height:1.6;">${escapeHtml(greeting)},</p>
+                ${introHtml}
+                ${safeFields.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 12px 0;">${fieldsHtml}</table>` : ""}
+                ${outroHtml}
+                ${actionHtml}
+                <p style="margin:20px 0 0 0;color:#222222;font-size:14px;line-height:1.6;">Regards,<br />${escapeHtml(footer)}</p>
+              </td>
+            </tr>
+          </table>
+          <div style="max-width:600px;margin:10px auto 0 auto;color:#777777;font-size:12px;line-height:1.5;text-align:center;">
+            ${escapeHtml(footer)}
+          </div>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { text, html };
 };
 
-// ==========================================
-// INVOICE EMAIL
-// ==========================================
-
-const buildInvoiceEmail = ({
-  invoice,
-  isNewlySent,
-  frontendUrl,
-}) => {
-  const customerName =
-    invoice.customer?.name?.trim() || "there";
-
+const buildInvoiceEmail = ({ invoice, isNewlySent, frontendUrl }) => {
+  const customerName = invoice.customer?.name?.trim() || "Customer";
   const invoiceNumber = invoice.invoiceNumber || "N/A";
   const billingMonth = formatBillingMonth(invoice.billingMonth);
   const invoiceDate = formatDate(invoice.invoiceDate);
   const dueDate = formatDate(invoice.dueDate);
   const totalAmount = formatAmount(invoice.totalAmount);
-  const rentAmount = formatAmount(invoice.rentAmount);
   const status = invoice.status || "Pending";
 
-  const baseUrl = (
-    frontendUrl ||
-    process.env.FRONTEND_URL ||
-    "http://localhost:5173"
-  ).replace(/\/+$/, "");
-
+  const baseUrl = (frontendUrl || process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
   const invoiceLink = `${baseUrl}/customer/invoices`;
 
   const subject = isNewlySent
-    ? `Invoice ${invoiceNumber} for ${billingMonth} - ${totalAmount} due ${dueDate}`
-    : `Invoice ${invoiceNumber} updated - ${totalAmount} due ${dueDate}`;
+    ? `New Invoice ${invoiceNumber} (${billingMonth}) - Growmify`
+    : `Invoice Updated ${invoiceNumber} (${billingMonth}) - Growmify`;
 
-  const heading = isNewlySent
-    ? "New invoice available"
-    : "Invoice updated";
-
-  const lead = isNewlySent
-    ? "A new invoice has been issued to your account."
-    : "Your invoice has been updated with new details.";
-
-  // Only show a separate rent line when it differs from the total.
-  const showRentRow =
-    Number(invoice.rentAmount || 0) !==
-    Number(invoice.totalAmount || 0);
-
-  const statusStyle = getStatusStyle(status);
-
-  const summaryRows = [
-    ["Invoice number", invoiceNumber],
-    ["Billing month", billingMonth],
-    ["Invoice date", invoiceDate],
-    ["Due date", dueDate],
-  ];
-
-  if (showRentRow) {
-    summaryRows.push(["Rent amount", rentAmount]);
-  }
-
-  // ---------- PLAIN TEXT ----------
-
-  const textLines = [
-    `Hi ${customerName},`,
-    "",
-    lead,
-    "",
-    ...summaryRows.map(
-      ([label, value]) =>
-        `${label.padEnd(14, " ")}: ${value}`
-    ),
-    `Status        : ${status}`,
-    `Total amount  : ${totalAmount}`,
-    "",
-    `View your invoice: ${invoiceLink}`,
-    "",
-    "If you have any questions, just reply to this email.",
-  ];
-
-  const text = textLines.join("\n");
-
-  // ---------- HTML ----------
-
-  const rowsHtml = summaryRows
-    .map(
-      ([label, value], index) => `
-              <tr>
-                <td style="padding:11px 14px;border-bottom:1px solid #edf2ec;color:#6b7a70;font-size:14px;width:45%;">${escapeHtml(
-                  label
-                )}</td>
-                <td align="right" style="padding:11px 14px;border-bottom:1px solid #edf2ec;color:#253328;font-size:14px;font-weight:600;">${escapeHtml(
-                  value
-                )}</td>
-              </tr>`
-    )
-    .join("");
-
-  const html = `<!doctype html>
-<html lang="en">
-  <body style="margin:0;padding:0;background:#eef2ec;">
-    <div style="margin:0;padding:32px 16px;background:#eef2ec;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#253328;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-        <tr>
-          <td align="center">
-            <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:collapse;">
-              <tr>
-                <td style="background:#526D58;padding:22px 30px;border-radius:14px 14px 0 0;">
-                  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                    <tr>
-                      <td style="width:36px;height:36px;background:#ffffff;border-radius:10px;text-align:center;vertical-align:middle;font-weight:800;font-size:19px;color:#526D58;">G</td>
-                      <td style="padding-left:12px;color:#ffffff;">
-                        <div style="font-size:17px;font-weight:700;letter-spacing:0.2px;">Growmify</div>
-                        <div style="font-size:11.5px;opacity:0.78;margin-top:1px;">Invoice System</div>
-                      </td>
-                    </tr>
-                  </table>
-                </td>
-              </tr>
-
-              <tr>
-                <td style="background:#ffffff;padding:32px 30px 10px;border-left:1px solid #dde5dc;border-right:1px solid #dde5dc;">
-                  <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#253328;">${escapeHtml(
-                    heading
-                  )}</h1>
-
-                  <p style="margin:0 0 24px;font-size:14.5px;line-height:1.65;color:#4b5c50;">
-                    Hi ${escapeHtml(customerName)},<br />
-                    ${escapeHtml(lead)}
-                  </p>
-
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #e2e9e1;border-radius:10px;overflow:hidden;">
-                    ${rowsHtml}
-
-                    <tr>
-                      <td style="padding:11px 14px;border-bottom:1px solid #edf2ec;color:#6b7a70;font-size:14px;width:45%;">Status</td>
-                      <td align="right" style="padding:11px 14px;border-bottom:1px solid #edf2ec;">
-                        <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${statusStyle.background};color:${statusStyle.color};font-size:12px;font-weight:700;">${escapeHtml(
-                          status
-                        )}</span>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding:12px 14px;background:#f4f8f3;color:#35483a;font-size:14px;font-weight:700;">Total amount</td>
-                      <td align="right" style="padding:12px 14px;background:#f4f8f3;color:#35483a;font-size:16px;font-weight:800;">${escapeHtml(
-                        totalAmount
-                      )}</td>
-                    </tr>
-                  </table>
-                </td>
-              </tr>
-
-              <tr>
-                <td style="background:#ffffff;padding:26px 30px 10px;text-align:center;border-left:1px solid #dde5dc;border-right:1px solid #dde5dc;">
-                  <a href="${escapeHtml(
-                    invoiceLink
-                  )}" style="display:inline-block;background:#526D58;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:9px;">View Invoice</a>
-
-                  <p style="margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#8a978e;">
-                    Sign in to your account to view and download your invoice.
-                  </p>
-                </td>
-              </tr>
-
-              <tr>
-                <td style="background:#ffffff;padding:20px 30px 24px;border-top:1px solid #edf2ec;border-left:1px solid #dde5dc;border-right:1px solid #dde5dc;border-radius:0 0 14px 14px;text-align:center;font-size:12px;line-height:1.7;color:#8a978e;">
-                  Questions? Just reply to this email.
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-      </table>
-    </div>
-  </body>
-</html>`;
+  const { text, html } = buildSimpleEmail({
+    title: isNewlySent ? "New Invoice Issued" : "Invoice Updated",
+    greeting: `Hello ${customerName}`,
+    introLines: [
+      isNewlySent
+        ? "A new invoice has been issued to your account."
+        : "Your invoice details have been updated.",
+    ],
+    fields: [
+      { label: "Invoice Number", value: invoiceNumber },
+      { label: "Billing Month", value: billingMonth },
+      { label: "Invoice Date", value: invoiceDate },
+      { label: "Due Date", value: dueDate },
+      { label: "Total Amount", value: totalAmount },
+      { label: "Status", value: status },
+    ],
+    outroLines: ["Please log in to your account to view the invoice details."],
+    actionLabel: "View Invoice",
+    actionUrl: invoiceLink,
+  });
 
   return { subject, text, html };
 };
 
 module.exports = {
   buildInvoiceEmail,
+  buildSimpleEmail,
   formatDate,
   formatBillingMonth,
   formatAmount,

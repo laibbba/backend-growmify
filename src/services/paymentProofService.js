@@ -1,5 +1,4 @@
-
-const PaymentProof = require("../models/PaymentProof");
+﻿const PaymentProof = require("../models/PaymentProof");
 const Payment = require("../models/Payment");
 const Invoice = require("../models/Invoice");
 const User = require("../models/User");
@@ -13,6 +12,10 @@ const {
   notifyAdmin,
   notifyCustomer,
 } = require("./inAppNotificationService");
+
+const { buildSimpleEmail, formatDate, formatAmount } = require("../utils/emailTemplates");
+
+const formatMethod = (method) => method || "N/A";
 
 // ==========================================
 // SUBMIT PAYMENT PROOF / CASH REQUEST
@@ -28,7 +31,6 @@ const submitPaymentProof = async (proofData, customerId) => {
 
   const isCash = paymentMethod === "Cash (Hand-to-Hand)";
 
-  // Required fields validation
   if (
     !invoiceId ||
     !amount ||
@@ -36,74 +38,50 @@ const submitPaymentProof = async (proofData, customerId) => {
     !paymentMethod ||
     (!isCash && !proofFile)
   ) {
-    throw new Error(
-      "Please provide all required payment proof details"
-    );
+    throw new Error("Please provide all required payment proof details");
   }
 
-  // Amount validation
   if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
     throw new Error("Amount must be greater than zero");
   }
 
-  // Find invoice
   const invoice = await Invoice.findById(invoiceId);
-
   if (!invoice) {
     throw new Error("Invoice not found");
   }
 
-  // Customer ownership validation
   if (invoice.customer.toString() !== customerId.toString()) {
-    throw new Error(
-      "You cannot submit proof for another customer's invoice"
-    );
+    throw new Error("You cannot submit proof for another customer's invoice");
   }
 
-  // Invoice must be sent
   if (invoice.deliveryStatus !== "Sent") {
-    throw new Error(
-      "Payment proof can only be submitted for sent invoices"
-    );
+    throw new Error("Payment proof can only be submitted for sent invoices");
   }
 
-  // Paid invoice validation
   if (invoice.status === "Paid") {
     throw new Error("This invoice is already fully paid");
   }
 
-  // Prevent duplicate pending proofs
   const existingPendingProof = await PaymentProof.findOne({
     invoice: invoiceId,
     status: "Pending",
   });
 
   if (existingPendingProof) {
-    throw new Error(
-      "A payment proof is already pending for this invoice"
-    );
+    throw new Error("A payment proof is already pending for this invoice");
   }
 
-  // Calculate remaining balance
-  const previousPayments = await Payment.find({
-    invoice: invoice._id,
-  });
-
+  const previousPayments = await Payment.find({ invoice: invoice._id });
   const totalReceived = previousPayments.reduce(
     (sum, payment) => sum + payment.amountReceived,
     0
   );
-
   const balance = invoice.totalAmount - totalReceived;
 
-  // Amount cannot exceed remaining balance
   if (Number(amount) > balance) {
-    throw new Error(
-      `Amount exceeds remaining balance of ${balance}`
-    );
+    throw new Error(`Amount exceeds remaining balance of ${balance}`);
   }
 
-  // Create payment proof / cash request
   const proof = await PaymentProof.create({
     invoice: invoiceId,
     customer: customerId,
@@ -113,78 +91,56 @@ const submitPaymentProof = async (proofData, customerId) => {
     proofFile: proofFile || null,
   });
 
-  // Get customer information
   let customer;
-
   try {
-    customer = await User.findById(customerId);
+    customer = await User.findById(customerId).select("name email");
   } catch (error) {
     console.error("Customer lookup failed:", error.message);
   }
 
-  // Notification content
-  const notificationTitle = isCash
-    ? `Cash Payment Request - ${invoice.invoiceNumber}`
-    : `Payment Proof Submitted - ${invoice.invoiceNumber}`;
+  const subject = isCash
+    ? `Cash Payment Request - ${invoice.invoiceNumber} | Growmify`
+    : `Payment Proof Submitted - ${invoice.invoiceNumber} | Growmify`;
 
-  const notificationDescription = isCash
-    ? "A customer has submitted a hand-to-hand cash payment request."
-    : "A customer has submitted a payment proof.";
+  const { text, html } = buildSimpleEmail({
+    title: isCash ? "Cash Payment Request" : "Payment Proof Submitted",
+    greeting: "Hello Admin",
+    introLines: [
+      isCash
+        ? "A customer has submitted a hand-to-hand cash payment request."
+        : "A customer has submitted a payment proof.",
+    ],
+    fields: [
+      { label: "Customer", value: customer?.name || "Unknown" },
+      { label: "Customer Email", value: customer?.email || "Unavailable" },
+      { label: "Invoice Number", value: invoice.invoiceNumber },
+      { label: "Payment Amount", value: formatAmount(amount) },
+      { label: "Payment Date", value: formatDate(paymentDate) },
+      { label: "Payment Method", value: formatMethod(paymentMethod) },
+      { label: "Status", value: "Pending Review" },
+    ],
+    outroLines: [
+      isCash
+        ? "Please confirm that the cash has physically been received before approving this request."
+        : "Please log in to Growmify to review this payment proof.",
+    ],
+  });
 
-  // ==========================================
-  // EMAIL NOTIFICATION TO ADMIN
-  // ==========================================
   try {
-    await sendAdminNotification(
-      notificationTitle,
-      `
-Hello Admin,
-
-${notificationDescription}
-
-Customer: ${customer?.name || "Unknown"}
-Customer Email: ${customer?.email || "Unavailable"}
-
-Invoice Number: ${invoice.invoiceNumber}
-Payment Amount: PKR ${amount}
-Payment Date: ${paymentDate}
-Payment Method: ${paymentMethod}
-
-Status: Pending Review
-
-${
-  isCash
-    ? "Please confirm that the cash has physically been received before approving this request."
-    : "Please log in to Growmify to review this payment proof."
-}
-
-Regards,
-Growmify Invoice System
-      `
-    );
+    await sendAdminNotification(subject, text, html);
   } catch (error) {
-    console.error(
-      "Payment notification email failed:",
-      error.message
-    );
+    console.error("Payment notification email failed:", error.message);
   }
 
-  // ==========================================
-  // IN-APP NOTIFICATION TO ADMIN
-  // ==========================================
   await notifyAdmin({
-    title: isCash
-      ? "New Cash Payment Request"
-      : "New Payment Proof",
-
+    title: isCash ? "New Cash Payment Request" : "New Payment Proof",
     message: isCash
-      ? `${customer?.name || "A customer"} submitted a hand-to-hand cash payment request of PKR ${Number(
+      ? `${customer?.name || "A customer"} submitted a hand-to-hand cash payment request of ${formatAmount(
           amount
-        ).toLocaleString()} for invoice ${invoice.invoiceNumber}. Please confirm cash receipt.`
-      : `${customer?.name || "A customer"} submitted PKR ${Number(
+        )} for invoice ${invoice.invoiceNumber}. Please confirm cash receipt.`
+      : `${customer?.name || "A customer"} submitted ${formatAmount(
           amount
-        ).toLocaleString()} payment proof for invoice ${invoice.invoiceNumber}.`,
-
+        )} payment proof for invoice ${invoice.invoiceNumber}.`,
     type: "PaymentProof",
     relatedInvoice: invoice._id,
     relatedPaymentProof: proof._id,
@@ -207,11 +163,7 @@ const getAllPaymentProofs = async () => {
 // ==========================================
 // REVIEW PAYMENT PROOF / CASH REQUEST
 // ==========================================
-const reviewPaymentProof = async (
-  proofId,
-  reviewData,
-  adminId
-) => {
+const reviewPaymentProof = async (proofId, reviewData, adminId) => {
   const { status, reviewNote } = reviewData;
 
   if (!["Approved", "Rejected"].includes(status)) {
@@ -219,19 +171,15 @@ const reviewPaymentProof = async (
   }
 
   const proof = await PaymentProof.findById(proofId);
-
   if (!proof) {
     throw new Error("Payment proof not found");
   }
 
   if (proof.status !== "Pending") {
-    throw new Error(
-      "This payment proof has already been reviewed"
-    );
+    throw new Error("This payment proof has already been reviewed");
   }
 
   const invoice = await Invoice.findById(proof.invoice);
-
   if (!invoice) {
     throw new Error("Invoice not found");
   }
@@ -239,31 +187,20 @@ const reviewPaymentProof = async (
   const isCash = proof.paymentMethod === "Cash (Hand-to-Hand)";
   const paymentLabel = isCash ? "Cash Payment" : "Payment Proof";
 
-  // Store payment reference for notification
   let approvedPayment = null;
 
-  // ==========================================
-  // APPROVAL PROCESS
-  // ==========================================
   if (status === "Approved") {
-    const previousPayments = await Payment.find({
-      invoice: invoice._id,
-    });
-
+    const previousPayments = await Payment.find({ invoice: invoice._id });
     const totalReceived = previousPayments.reduce(
       (sum, payment) => sum + payment.amountReceived,
       0
     );
-
     const balance = invoice.totalAmount - totalReceived;
 
     if (proof.amount > balance) {
-      throw new Error(
-        "Payment proof amount exceeds remaining balance"
-      );
+      throw new Error("Payment proof amount exceeds remaining balance");
     }
 
-    // Actual payment is created only after Admin approval
     const payment = await Payment.create({
       invoice: invoice._id,
       customer: proof.customer,
@@ -275,77 +212,46 @@ const reviewPaymentProof = async (
     });
 
     approvedPayment = payment;
-
-    // Link approved proof with its payment
     proof.payment = payment._id;
 
     const newTotal = totalReceived + proof.amount;
-
-    invoice.status =
-      newTotal >= invoice.totalAmount
-        ? "Paid"
-        : "Partially Paid";
-
+    invoice.status = newTotal >= invoice.totalAmount ? "Paid" : "Partially Paid";
     await invoice.save();
   }
 
-  // ==========================================
-  // UPDATE PROOF REVIEW DETAILS
-  // ==========================================
   proof.status = status;
   proof.reviewedBy = adminId;
   proof.reviewNote = reviewNote || "";
-
   await proof.save();
 
-  // ==========================================
-  // EMAIL NOTIFICATION TO CUSTOMER
-  // ==========================================
   try {
-    const subject =
-      `${paymentLabel} ${status} - Invoice ${invoice.invoiceNumber}`;
+    const subject = `${paymentLabel} ${status} - Invoice ${invoice.invoiceNumber} | Growmify`;
 
-    const message = `
-Hello Customer,
+    const { text, html } = buildSimpleEmail({
+      title: `${paymentLabel} ${status}`,
+      greeting: "Hello Customer",
+      introLines: [`Your submitted ${paymentLabel.toLowerCase()} has been reviewed.`],
+      fields: [
+        { label: "Invoice Number", value: invoice.invoiceNumber },
+        { label: "Submitted Amount", value: formatAmount(proof.amount) },
+        { label: "Payment Date", value: formatDate(proof.paymentDate) },
+        { label: "Payment Method", value: formatMethod(proof.paymentMethod) },
+        { label: "Review Status", value: status },
+        { label: "Invoice Status", value: invoice.status || "Pending" },
+        { label: "Admin Note", value: proof.reviewNote || "No additional note provided." },
+      ],
+      outroLines: [
+        status === "Approved"
+          ? "Your payment has been recorded successfully."
+          : "Your request was rejected. Please review the admin note and contact the admin if you need clarification.",
+      ],
+    });
 
-Your submitted ${paymentLabel.toLowerCase()} has been reviewed.
-
-Invoice Number: ${invoice.invoiceNumber}
-Submitted Amount: PKR ${proof.amount}
-Payment Date: ${proof.paymentDate}
-Payment Method: ${proof.paymentMethod}
-
-Review Status: ${status}
-Invoice Status: ${invoice.status}
-
-Admin Note:
-${proof.reviewNote || "No additional note provided."}
-
-${
-  status === "Approved"
-    ? "Your payment has been recorded successfully."
-    : "Your request was rejected. Please review the admin note and contact the admin if you need clarification."
-}
-
-Regards,
-Growmify Invoice System
-    `;
-
-    await sendCustomerNotification(
-      proof.customer,
-      subject,
-      message
-    );
+    await sendCustomerNotification(proof.customer, subject, text, html);
   } catch (error) {
-    console.error(
-      "Payment review email notification failed:",
-      error.message
-    );
+    console.error("Payment review email notification failed:", error.message);
   }
 
-  // ==========================================
-  // IN-APP NOTIFICATION TO CUSTOMER
-  // ==========================================
   try {
     await notifyCustomer(proof.customer, {
       title:
@@ -356,34 +262,21 @@ Growmify Invoice System
           : isCash
             ? "Cash Payment Request Rejected"
             : "Payment Proof Rejected",
-
       message:
         status === "Approved"
-          ? `Your payment of PKR ${Number(
-              proof.amount
-            ).toLocaleString()} for invoice ${
+          ? `Your payment of ${formatAmount(proof.amount)} for invoice ${
               invoice.invoiceNumber
             } has been approved. Invoice status: ${invoice.status}.`
-          : `Your ${paymentLabel.toLowerCase()} of PKR ${Number(
-              proof.amount
-            ).toLocaleString()} for invoice ${
+          : `Your ${paymentLabel.toLowerCase()} of ${formatAmount(proof.amount)} for invoice ${
               invoice.invoiceNumber
-            } was rejected. Reason: ${
-              proof.reviewNote || "No reason provided."
-            }`,
-
+            } was rejected. Reason: ${proof.reviewNote || "No reason provided."}`,
       type: "PaymentProof",
       relatedInvoice: invoice._id,
-      relatedPayment: approvedPayment
-        ? approvedPayment._id
-        : null,
+      relatedPayment: approvedPayment ? approvedPayment._id : null,
       relatedPaymentProof: proof._id,
     });
   } catch (error) {
-    console.error(
-      "Customer in-app notification failed:",
-      error.message
-    );
+    console.error("Customer in-app notification failed:", error.message);
   }
 
   return proof;
@@ -393,9 +286,7 @@ Growmify Invoice System
 // GET MY PAYMENT PROOFS (CUSTOMER)
 // ==========================================
 const getMyPaymentProofs = async (customerId) => {
-  return await PaymentProof.find({
-    customer: customerId,
-  })
+  return await PaymentProof.find({ customer: customerId })
     .populate("invoice", "invoiceNumber")
     .sort({ createdAt: -1 })
     .lean();

@@ -1,9 +1,9 @@
-
-const User = require("../models/User");
+﻿const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const generateToken = require("../utils/generateToken");
 const sendEmail = require("../utils/emailService");
+const { buildSimpleEmail } = require("../utils/emailTemplates");
 
 // SIGNUP
 const signup = async (userData) => {
@@ -97,15 +97,29 @@ const forgotPassword = async (email) => {
   const resetLink =
     `${frontendUrl}/reset-password/${resetToken}`;
 
+  const { text, html } = buildSimpleEmail({
+    title: "Password Reset Request",
+    greeting: `Hello ${user.name || "Customer"}`,
+    introLines: [
+      "We received a request to reset your password.",
+      "Use the link below to set a new password.",
+    ],
+    fields: [
+      { label: "Account Email", value: user.email },
+      { label: "Link Expires", value: "In 15 minutes" },
+    ],
+    outroLines: [
+      "If you did not request this reset, you can ignore this email.",
+    ],
+    actionLabel: "Reset Password",
+    actionUrl: resetLink,
+  });
+
   const emailSent = await sendEmail({
     to: user.email,
-    subject: "Password Reset Request",
-    message:
-      `Hello ${user.name},\n\n` +
-      `We received a request to reset your password.\n\n` +
-      `Open this link to set a new password:\n${resetLink}\n\n` +
-      `This link expires in 15 minutes and can only be used once.\n\n` +
-      `If you did not request this reset, you can ignore this email.`,
+    subject: "Password Reset Request | Growmify",
+    message: text,
+    html,
   });
 
   if (!emailSent) {
