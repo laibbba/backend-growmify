@@ -370,11 +370,10 @@
   };
 
   // UPDATE MY PROFILE
-  // CUSTOMER EMAIL CANNOT BE CHANGED FROM PROFILE
-  // ADMIN EMAIL REMAINS EDITABLE
+  // EMAIL CANNOT BE CHANGED FROM PROFILE (NEITHER CUSTOMER NOR ADMIN)
   const updateMyProfile = async (req, res) => {
     try {
-      const { name, email, phone, address, city } = req.body;
+      const { name, phone, address, city } = req.body;
 
       if (!name || !name.trim()) {
         return res.status(400).json({
@@ -395,33 +394,7 @@
         });
       }
 
-      // Only Admin can update their own email.
-      if (user.role === "Admin") {
-        if (!email) {
-          return res.status(400).json({
-            success: false,
-            message: "Email is required",
-          });
-        }
-
-        const normalizedEmail = email.toLowerCase().trim();
-
-        const existingUser = await User.findOne({
-          email: normalizedEmail,
-          _id: { $ne: user._id },
-        });
-
-        if (existingUser) {
-          return res.status(400).json({
-            success: false,
-            message: "Email is already registered",
-          });
-        }
-
-        user.email = normalizedEmail;
-      }
-
-      // Customer email is intentionally left unchanged.
+      // Email is intentionally left unchanged for all roles.
       user.name = name.trim();
       user.phone = phone || "";
       user.address = address || "";
