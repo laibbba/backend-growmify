@@ -1,10 +1,10 @@
-
-const express = require("express");
+﻿const express = require("express");
 
 const {
   submitPaymentProof,
   getAllPaymentProofs,
   reviewPaymentProof,
+  deletePaymentProofRecord,
   getMyPaymentProofs,
   getPaymentProofFile,
 } = require("../controllers/paymentProofController");
@@ -43,6 +43,14 @@ router.patch(
   protect,
   allowRoles("Admin"),
   reviewPaymentProof
+);
+
+// Admin deletes a payment proof (and linked recorded payment, if any)
+router.delete(
+  "/:id",
+  protect,
+  allowRoles("Admin"),
+  deletePaymentProofRecord
 );
 
 module.exports = router;

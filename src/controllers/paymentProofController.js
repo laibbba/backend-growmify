@@ -1,4 +1,4 @@
-const path = require("path");
+﻿const path = require("path");
 const fs = require("fs");
 
 const paymentProofService = require("../services/paymentProofService");
@@ -156,6 +156,38 @@ const reviewPaymentProof = async (req, res) => {
   }
 };
 
+const deletePaymentProofRecord = async (req, res) => {
+  try {
+    const deleted = await paymentProofService.deletePaymentProofRecord(
+      req.params.id
+    );
+
+    await logActivity({
+      user: req.user._id,
+      userName: req.user.name,
+      userEmail: req.user.email,
+      role: req.user.role,
+      action: "PAYMENT_PROOF_DELETED",
+      module: "Payment",
+      description: `Deleted payment proof ${req.params.id}`,
+      targetId: deleted?._id || req.params.id,
+      targetName: String(req.params.id),
+      status: "Success",
+      req,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Payment proof deleted successfully",
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 // Serve a payment proof file.
 // New files live in GridFS; legacy files uploaded before the switch are
 // still served from the uploads directory when available.
@@ -203,6 +235,7 @@ module.exports = {
   submitPaymentProof,
   getAllPaymentProofs,
   reviewPaymentProof,
+  deletePaymentProofRecord,
   getMyPaymentProofs,
   getPaymentProofFile,
 };

@@ -14,8 +14,26 @@ const {
 } = require("./inAppNotificationService");
 
 const { buildSimpleEmail, formatDate, formatAmount } = require("../utils/emailTemplates");
+const { deletePaymentProof: deleteStoredPaymentProofFile } = require("./fileStorageService");
 
 const formatMethod = (method) => method || "N/A";
+
+const recalculateInvoiceStatus = async (invoiceId) => {
+  const invoice = await Invoice.findById(invoiceId);
+  if (!invoice) return null;
+
+  const payments = await Payment.find({ invoice: invoiceId }).select("amountReceived");
+  const totalReceived = payments.reduce((sum, p) => sum + Number(p.amountReceived || 0), 0);
+
+  invoice.status = totalReceived <= 0
+    ? "Pending"
+    : totalReceived >= Number(invoice.totalAmount || 0)
+      ? "Paid"
+      : "Partially Paid";
+
+  await invoice.save();
+  return invoice;
+};
 
 // ==========================================
 // SUBMIT PAYMENT PROOF / CASH REQUEST
@@ -283,6 +301,42 @@ const reviewPaymentProof = async (proofId, reviewData, adminId) => {
 };
 
 // ==========================================
+// DELETE PAYMENT PROOF (ADMIN)
+// ==========================================
+const deletePaymentProofRecord = async (proofId) => {
+  const proof = await PaymentProof.findById(proofId);
+  if (!proof) {
+    throw new Error("Payment proof not found");
+  }
+
+  const invoiceId = proof.invoice;
+  const linkedPaymentId = proof.payment;
+  const proofFile = proof.proofFile;
+
+  // If this proof was approved, remove the linked payment record too,
+  // then recalculate invoice status so totals stay consistent.
+  if (linkedPaymentId) {
+    await Payment.findByIdAndDelete(linkedPaymentId);
+  }
+
+  await PaymentProof.findByIdAndDelete(proofId);
+
+  if (linkedPaymentId && invoiceId) {
+    await recalculateInvoiceStatus(invoiceId);
+  }
+
+  if (proofFile) {
+    try {
+      await deleteStoredPaymentProofFile(proofFile);
+    } catch (error) {
+      console.error("Failed to delete stored proof file:", error.message);
+    }
+  }
+
+  return { _id: proofId };
+};
+
+// ==========================================
 // GET MY PAYMENT PROOFS (CUSTOMER)
 // ==========================================
 const getMyPaymentProofs = async (customerId) => {
@@ -296,5 +350,6 @@ module.exports = {
   submitPaymentProof,
   getAllPaymentProofs,
   reviewPaymentProof,
+  deletePaymentProofRecord,
   getMyPaymentProofs,
 };
